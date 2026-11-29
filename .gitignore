@@ -44,3 +44,5 @@ storage/redacted/*.txt
 
 # Generated redacted files
 storage/redacted/*.txt
+# Local backups
+backend/backups/
