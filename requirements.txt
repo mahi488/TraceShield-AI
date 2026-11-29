@@ -5,3 +5,11 @@ python-multipart
 pypdf
 pytest
 httpx2==2.16.2
+
+SQLAlchemy
+psycopg
+python-dotenv
+
+pwdlib[argon2]
+PyJWT
+email-validator

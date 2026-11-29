@@ -3,6 +3,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.upload import router as upload_router
+from backend.auth import router as auth_router
+
 
 app = FastAPI(
     title="TraceShield AI",
@@ -10,7 +12,6 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Allow the React frontend to communicate with FastAPI
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -23,16 +24,12 @@ app.add_middleware(
         "https://trace-shield-ai-sand.vercel.app",
     ],
     allow_credentials=True,
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
 )
 
-# Register the file upload module
-app.include_router(
-    upload_router,
-    prefix="/api",
-    tags=["File Upload"]
-)
+app.include_router(upload_router, prefix="/api", tags=["File Upload"])
+app.include_router(auth_router, prefix="/api")
 
 
 @app.get("/")
@@ -46,6 +43,4 @@ def home():
 
 @app.get("/health")
 def health_check():
-    return {
-        "status": "healthy"
-    }
+    return {"status": "healthy"}
