@@ -46,3 +46,16 @@ storage/redacted/*.txt
 storage/redacted/*.txt
 # Local backups
 backend/backups/
+# Frontend local backups
+frontend/backups/
+
+# Generated reports and local test data
+backend/generated_reports/
+test_artifacts/
+
+# Local frontend backup files
+frontend/src/Dashboard-before-week2.jsx
+*.backup
+
+# Old authentication component backup
+frontend/src/components/auth/*-before-redesign.jsx

@@ -23,6 +23,7 @@ from backend.models import (
     ApprovedEmail,
     Company,
     LoginAttempt,
+    RevokedToken,
     User,
 )
 from backend.security import (
@@ -36,6 +37,8 @@ from backend.auth_schemas import (
     LoginRequest,
     AuthResponse,
     ProfileSetupRequest,
+    ProfileUpdateRequest,
+    PasswordChangeRequest,
     UserResponse,
 )
 
@@ -82,6 +85,7 @@ def record_login_attempt(
     user_id: int | None,
     request: Request,
 ) -> None:
+
     attempt = LoginAttempt(
         user_id=user_id,
         email=normalize_email(email),
@@ -175,11 +179,13 @@ def get_current_user(
     payload = decode_access_token(token)
 
     subject = payload.get("sub")
+    token_id = payload.get("jti")
 
-    if not subject:
+    if not subject or not token_id:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     try:
@@ -189,6 +195,20 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    revoked_token = db.scalar(
+        select(RevokedToken).where(
+            RevokedToken.jti == token_id
+        )
+    )
+
+    if revoked_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This authentication token has been revoked",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     user = db.get(User, user_id)
@@ -197,6 +217,7 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is unavailable",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user
@@ -264,7 +285,6 @@ def register(
     try:
         db.flush()
 
-        # Consume the approval after successful registration.
         approved.is_active = False
 
         db.commit()
@@ -394,13 +414,160 @@ def setup_profile(
 
 
 # --------------------------------------------------
+# UPDATE ACCOUNT PROFILE
+# --------------------------------------------------
+
+@router.patch(
+    "/profile",
+    response_model=UserResponse,
+)
+def update_account_profile(
+    data: ProfileUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+
+    current_user.full_name = data.full_name.strip()
+    current_user.age = data.age
+    current_user.phone = (
+        data.phone.strip() if data.phone else None
+    )
+
+    try:
+        db.commit()
+        db.refresh(current_user)
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Profile update could not be completed.",
+        )
+
+    return current_user
+
+
+# --------------------------------------------------
+# CHANGE ACCOUNT PASSWORD
+# --------------------------------------------------
+
+@router.put("/password")
+def change_account_password(
+    data: PasswordChangeRequest,
+    token: str = Depends(oauth2_scheme),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+
+    if not verify_password(
+        data.current_password,
+        current_user.password_hash,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your current password is incorrect.",
+        )
+
+    if verify_password(
+        data.new_password,
+        current_user.password_hash,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Your new password must be different.",
+        )
+
+    payload = decode_access_token(token)
+
+    token_id = payload.get("jti")
+    expires_at = payload.get("exp")
+
+    if not token_id or not expires_at:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token.",
+        )
+
+    current_user.password_hash = hash_password(
+        data.new_password
+    )
+
+    revoked_token = RevokedToken(
+        jti=token_id,
+        user_id=current_user.id,
+        expires_at=datetime.fromtimestamp(
+            expires_at,
+            tz=timezone.utc,
+        ),
+        revoked_at=datetime.now(timezone.utc),
+    )
+
+    try:
+        db.add(revoked_token)
+        db.commit()
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Password change could not be completed.",
+        )
+
+    return {
+        "message": "Password changed successfully.",
+        "requires_login": True,
+    }
+
+
+# --------------------------------------------------
 # LOGOUT
 # --------------------------------------------------
 
 @router.post("/logout")
 def logout(
+    token: str = Depends(oauth2_scheme),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
+
+    payload = decode_access_token(token)
+
+    token_id = payload.get("jti")
+    expires_at = payload.get("exp")
+
+    if not token_id or not expires_at:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token",
+        )
+
+    expiry_datetime = datetime.fromtimestamp(
+        expires_at,
+        tz=timezone.utc,
+    )
+
+    revoked_token = RevokedToken(
+        jti=token_id,
+        user_id=current_user.id,
+        expires_at=expiry_datetime,
+        revoked_at=datetime.now(timezone.utc),
+    )
+
+    try:
+        db.add(revoked_token)
+        db.commit()
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Logout could not be completed",
+        )
+
     return {
-        "message": "Logout successful. Remove the access token from the client."
+        "message": "Logout successful",
+        "detail": "The access token has been revoked.",
     }

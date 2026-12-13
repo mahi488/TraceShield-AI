@@ -24,6 +24,17 @@ class ProfileSetupRequest(BaseModel):
     role: str = Field(default="Employee", max_length=50)
 
 
+class ProfileUpdateRequest(BaseModel):
+    full_name: str = Field(min_length=2, max_length=150)
+    age: int | None = Field(default=None, ge=18, le=100)
+    phone: str | None = Field(default=None, max_length=30)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

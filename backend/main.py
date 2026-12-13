@@ -4,13 +4,21 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.upload import router as upload_router
 from backend.auth import router as auth_router
+from backend.dashboard import router as dashboard_router
+from backend.reports import router as reports_router
+from backend.notifications import router as notifications_router
 
 
 app = FastAPI(
     title="TraceShield AI",
     description="AI-powered Cross-Artifact Privacy Leak Detection and Prevention System",
-    version="1.0.0"
+    version="1.0.0",
 )
+
+
+# --------------------------------------------------
+# CORS CONFIGURATION
+# --------------------------------------------------
 
 app.add_middleware(
     CORSMiddleware,
@@ -24,22 +32,61 @@ app.add_middleware(
         "https://trace-shield-ai-sand.vercel.app",
     ],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
     allow_headers=["*"],
 )
 
-app.include_router(upload_router, prefix="/api", tags=["File Upload"])
-app.include_router(auth_router, prefix="/api")
 
+# --------------------------------------------------
+# API ROUTERS
+# --------------------------------------------------
+
+app.include_router(
+    upload_router,
+    prefix="/api",
+    tags=["File Upload"],
+)
+
+app.include_router(
+    auth_router,
+    prefix="/api",
+)
+
+app.include_router(
+    dashboard_router,
+    prefix="/api",
+    tags=["Dashboard"],
+)
+
+app.include_router(
+    reports_router,
+    prefix="/api",
+    tags=["Reports"],
+)
+
+app.include_router(
+    notifications_router,
+    prefix="/api",
+    tags=["Notifications"],
+)
+
+
+# --------------------------------------------------
+# ROOT ENDPOINT
+# --------------------------------------------------
 
 @app.get("/")
 def home():
     return {
         "project": "TraceShield AI",
         "message": "Backend is running successfully!",
-        "status": "active"
+        "status": "active",
     }
 
+
+# --------------------------------------------------
+# HEALTH CHECK
+# --------------------------------------------------
 
 @app.get("/health")
 def health_check():
