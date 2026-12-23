@@ -1,3 +1,4 @@
+
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 
@@ -21,7 +22,6 @@ class ProfileSetupRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=150)
     age: int | None = Field(default=None, ge=18, le=100)
     phone: str | None = Field(default=None, max_length=30)
-    role: str = Field(default="Employee", max_length=50)
 
 
 class ProfileUpdateRequest(BaseModel):

@@ -1,4 +1,3 @@
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,6 +6,8 @@ from backend.auth import router as auth_router
 from backend.dashboard import router as dashboard_router
 from backend.reports import router as reports_router
 from backend.notifications import router as notifications_router
+from backend.admin import router as admin_router
+from backend.audit import router as audit_router
 
 
 app = FastAPI(
@@ -68,6 +69,16 @@ app.include_router(
     notifications_router,
     prefix="/api",
     tags=["Notifications"],
+)
+
+app.include_router(
+    admin_router,
+    prefix="/api",
+)
+
+app.include_router(
+    audit_router,
+    prefix="/api",
 )
 
 

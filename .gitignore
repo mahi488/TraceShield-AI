@@ -59,3 +59,11 @@ frontend/src/Dashboard-before-week2.jsx
 
 # Old authentication component backup
 frontend/src/components/auth/*-before-redesign.jsx
+
+# Local backups and temporary project packages
+backups/
+*.bak
+*.zip
+privora-secure-download-update/
+privora-*-source.txt
+privora-download-test.txt

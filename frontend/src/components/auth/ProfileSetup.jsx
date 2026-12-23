@@ -1,7 +1,6 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import {
   ArrowRight,
-  BriefcaseBusiness,
   CheckCircle2,
   ShieldCheck,
   UserRound,
@@ -15,7 +14,6 @@ const INITIAL_FORM = {
   full_name: "",
   age: "",
   phone: "",
-  role: "Employee",
 };
 
 export default function ProfileSetup({ onComplete }) {
@@ -25,12 +23,7 @@ export default function ProfileSetup({ onComplete }) {
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-
-    setForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
-
+    setForm((current) => ({ ...current, [name]: value }));
     if (error) setError("");
   };
 
@@ -59,7 +52,6 @@ export default function ProfileSetup({ onComplete }) {
     event.preventDefault();
 
     const validationError = validateForm();
-
     if (validationError) {
       setError(validationError);
       return;
@@ -73,7 +65,6 @@ export default function ProfileSetup({ onComplete }) {
         full_name: form.full_name.trim(),
         age: form.age === "" ? null : Number(form.age),
         phone: form.phone.trim() || null,
-        role: form.role,
       };
 
       const updatedUser = await updateProfile(payload);
@@ -97,7 +88,6 @@ export default function ProfileSetup({ onComplete }) {
               <div className="profile-brand-mark">
                 <ShieldCheck size={21} strokeWidth={2.1} />
               </div>
-
               <span>TraceShield <strong>AI</strong></span>
             </div>
 
@@ -113,12 +103,10 @@ export default function ProfileSetup({ onComplete }) {
             </div>
 
             <p className="profile-eyebrow">YOUR WORKSPACE STARTS HERE</p>
-
             <h1>Let's set up your profile.</h1>
 
             <p className="profile-description">
-              A few details help us personalize your security workspace
-              and identify your role within the organization.
+              A few details help us personalize your security workspace.
             </p>
 
             <div className="profile-progress">
@@ -135,7 +123,6 @@ export default function ProfileSetup({ onComplete }) {
             >
               <div className="profile-field">
                 <label htmlFor="profile-name">Full name</label>
-
                 <div className="profile-input-wrap">
                   <UserRound size={17} />
                   <input
@@ -158,7 +145,6 @@ export default function ProfileSetup({ onComplete }) {
                   <label htmlFor="profile-age">
                     Age <span className="profile-optional">Optional</span>
                   </label>
-
                   <div className="profile-input-wrap">
                     <CalendarDays size={17} />
                     <input
@@ -179,7 +165,6 @@ export default function ProfileSetup({ onComplete }) {
                     Phone number{" "}
                     <span className="profile-optional">Optional</span>
                   </label>
-
                   <div className="profile-input-wrap">
                     <Phone size={17} />
                     <input
@@ -194,30 +179,6 @@ export default function ProfileSetup({ onComplete }) {
                     />
                   </div>
                 </div>
-              </div>
-
-              <div className="profile-field">
-                <label htmlFor="profile-role">Your workspace role</label>
-
-                <div className="profile-input-wrap profile-select-wrap">
-                  <BriefcaseBusiness size={17} />
-
-                  <select
-                    id="profile-role"
-                    name="role"
-                    value={form.role}
-                    onChange={handleChange}
-                  >
-                    <option value="Employee">Employee</option>
-                    <option value="Security Analyst">Security Analyst</option>
-                    <option value="Security Manager">Security Manager</option>
-                  </select>
-                </div>
-
-                <p className="profile-field-hint">
-                  This helps us understand your responsibilities in the
-                  workspace.
-                </p>
               </div>
 
               {error && (
@@ -235,7 +196,6 @@ export default function ProfileSetup({ onComplete }) {
                 <span>
                   {loading ? "Saving your profile..." : "Continue to workspace"}
                 </span>
-
                 {!loading && <ArrowRight size={18} />}
               </button>
             </form>

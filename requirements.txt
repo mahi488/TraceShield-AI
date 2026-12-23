@@ -4,7 +4,7 @@ uvicorn
 python-multipart
 pypdf
 pytest
-httpx2==2.16.2
+httpx
 
 SQLAlchemy
 psycopg

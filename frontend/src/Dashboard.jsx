@@ -8,6 +8,7 @@ import {
   Network,
   FileText,
   Settings,
+  Users,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -20,6 +21,7 @@ import {
   RefreshCw,
   AlertCircle,
   Clock3,
+  ClipboardList,
 } from "lucide-react";
 
 import FileScanner from "./components/FileScanner";
@@ -28,6 +30,8 @@ import CorrelationMap from "./components/CorrelationMap";
 import Reports from "./components/Reports";
 import Notifications from "./components/Notifications";
 import SettingsPage from "./components/Settings";
+import AdminPanel from "./components/AdminPanel";
+import AuditTrail from "./components/AuditTrail";
 
 import { getDashboardOverview } from "./services/api";
 import "./App.css";
@@ -98,6 +102,21 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+
+  const canViewAuditTrail =
+    user?.is_admin === true ||
+    ["security analyst", "security manager"].includes(
+      (user?.role || "").trim().toLowerCase()
+    );
+
+  useEffect(() => {
+    if (
+      (activePage === "Administration" && user?.is_admin !== true) ||
+      (activePage === "Security Audit Trail" && !canViewAuditTrail)
+    ) {
+      setActivePage("Overview");
+    }
+  }, [activePage, user?.is_admin, canViewAuditTrail]);
 
   useEffect(() => {
     let cancelled = false;
@@ -232,7 +251,15 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
         <div className="workspace-label">WORKSPACE</div>
 
         <nav className="navigation">
-          {navigation.map((item) => {
+          {([
+            ...navigation,
+            ...(canViewAuditTrail
+              ? [{ label: "Security Audit Trail", icon: ClipboardList }]
+              : []),
+            ...(user?.is_admin === true
+              ? [{ label: "Administration", icon: Users }]
+              : []),
+          ]).map((item) => {
             const Icon = item.icon;
 
             return (
@@ -491,7 +518,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
                       <p>{stat.title}</p>
 
                       <h3>
-                        {loading ? "—" : stat.value}
+                        {loading ? "â€”" : stat.value}
                       </h3>
 
                       <div className="stat-footer">
@@ -548,7 +575,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
                         marginBottom: "8px",
                       }}
                     >
-                      {loading ? "—" : correlationsIdentified}
+                      {loading ? "â€”" : correlationsIdentified}
                     </h2>
 
                     <p style={{ color: "#9999ad" }}>
@@ -596,7 +623,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
                     <div className="score-circle">
                       <div>
                         <strong>
-                          {loading ? "—" : totalRiskScans}
+                          {loading ? "â€”" : totalRiskScans}
                         </strong>
                         <span>SCANS</span>
                       </div>
@@ -636,7 +663,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
                           </div>
 
                           <strong>
-                            {loading ? "—" : count}
+                            {loading ? "â€”" : count}
                           </strong>
                         </div>
                       );
@@ -813,7 +840,7 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
                   TRACESHIELD AI <i /> CYBER INTELLIGENCE PLATFORM
                 </span>
                 <span>
-                  SECURE BY DESIGN · BUILT FOR PROTECTION
+                  SECURE BY DESIGN Â· BUILT FOR PROTECTION
                 </span>
               </footer>
             </>
@@ -830,6 +857,14 @@ function Dashboard({ user, onLogout, onUserUpdated }) {
 
           {/* REPORTS PAGE */}
           {activePage === "Reports" && <Reports />}
+
+          {activePage === "Security Audit Trail" && canViewAuditTrail && (
+            <AuditTrail user={user} />
+          )}
+
+          {activePage === "Administration" && user?.is_admin === true && (
+            <AdminPanel user={user} />
+          )}
 
           {/* SETTINGS PAGE */}
           {activePage === "Settings" && (

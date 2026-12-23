@@ -15,8 +15,9 @@ from pydantic import WithJsonSchema
 from sqlalchemy.orm import Session
 
 from backend.database import get_db
-from backend.models import Scan, Detection, Notification
+from backend.models import Scan, Detection, Notification, RedactedFile
 from backend.auth import get_current_user
+from backend.audit_service import record_audit_event
 
 from detection_engine.extractor import extract_text
 from detection_engine.detector import detect_sensitive_data
@@ -91,7 +92,7 @@ def persist_scan(
 ) -> tuple[int, dict]:
     """
     Save a completed scan, its masked findings,
-    correlations, and notification.
+    correlations, notification, and audit event.
 
     Raw extracted file contents and unmasked sensitive
     values are never written to the database.
@@ -127,6 +128,18 @@ def persist_scan(
     try:
         db.add(scan)
         db.flush()
+
+        redacted_file_records = [
+            RedactedFile(
+                file_id=result["redacted_file_id"],
+                scan_id=scan.id,
+                user_id=user.id,
+                company_id=user.company_id,
+            )
+            for result in results
+        ]
+        if redacted_file_records:
+            db.add_all(redacted_file_records)
 
         detection_records = []
 
@@ -226,7 +239,26 @@ def persist_scan(
             )
         )
 
-        # Commit scan, detections, and notification together.
+        # --------------------------------------------------
+        # RECORD SECURITY AUDIT EVENT
+        # --------------------------------------------------
+
+        record_audit_event(
+            db=db,
+            actor=user,
+            action="SCAN_COMPLETED",
+            target_type="SCAN",
+            target_id=scan.id,
+            details={
+                "file_count": len(results),
+                "finding_count": finding_count,
+                "correlation_count": correlation_count,
+                "risk_score": float(risk_assessment["risk_score"]),
+                "risk_level": risk_level,
+            },
+        )
+
+        # Commit scan, detections, notification, and audit event together.
         db.commit()
         db.refresh(scan)
 
@@ -376,18 +408,53 @@ async def upload_files(
 
 
 @router.get("/redacted/{file_id}")
-def download_redacted_file(file_id: str):
-    """Download a previously saved redacted file."""
+def download_redacted_file(
+    file_id: str,
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+):
+    """Download a redacted file only when the requester is authorized."""
+
+    if not re.fullmatch(r"[a-f0-9]{32}", file_id):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid redacted file ID",
+        )
+
+    redacted_file = (
+        db.query(RedactedFile)
+        .filter(RedactedFile.file_id == file_id)
+        .first()
+    )
+
+    # Do not reveal whether a file exists to unauthorized users.
+    if redacted_file is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Redacted file not found",
+        )
+
+    is_owner = redacted_file.user_id == current_user.id
+    can_view_company_file = (
+        redacted_file.company_id is not None
+        and current_user.company_id == redacted_file.company_id
+        and (
+            bool(current_user.is_admin)
+            or current_user.role in {
+                "Security Analyst",
+                "Security Manager",
+            }
+        )
+    )
+
+    if not (is_owner or can_view_company_file):
+        raise HTTPException(
+            status_code=404,
+            detail="Redacted file not found",
+        )
 
     try:
         file_path = get_redacted_file(file_id)
-
-    except ValueError as error:
-        raise HTTPException(
-            status_code=400,
-            detail=str(error),
-        )
-
     except FileNotFoundError:
         raise HTTPException(
             status_code=404,
@@ -399,3 +466,4 @@ def download_redacted_file(file_id: str):
         media_type="text/plain",
         filename=f"redacted_{file_id}.txt",
     )
+

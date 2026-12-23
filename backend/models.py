@@ -230,3 +230,61 @@ class RevokedToken(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+# 10. Security audit events
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    company_id: Mapped[int] = mapped_column(
+        ForeignKey("companies.id"), nullable=False, index=True
+    )
+
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
+
+    action: Mapped[str] = mapped_column(
+        String(80), nullable=False, index=True
+    )
+
+    target_type: Mapped[str | None] = mapped_column(String(50))
+    target_id: Mapped[str | None] = mapped_column(String(64))
+
+    outcome: Mapped[str] = mapped_column(
+        String(20), default="SUCCESS", nullable=False
+    )
+
+    details: Mapped[dict | None] = mapped_column(JSON)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False, index=True
+    )
+
+
+# 11. Redacted files linked to their scan and owner
+class RedactedFile(Base):
+    __tablename__ = "redacted_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    file_id: Mapped[str] = mapped_column(
+        String(32), unique=True, index=True, nullable=False
+    )
+
+    scan_id: Mapped[int] = mapped_column(
+        ForeignKey("scans.id"), nullable=False, index=True
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False, index=True
+    )
+
+    company_id: Mapped[int | None] = mapped_column(
+        ForeignKey("companies.id"), nullable=True, index=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False, index=True
+    )

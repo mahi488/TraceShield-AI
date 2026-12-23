@@ -1,4 +1,4 @@
-
+﻿
 from datetime import datetime, timezone
 from pathlib import Path
 import os
@@ -41,6 +41,7 @@ from backend.auth_schemas import (
     PasswordChangeRequest,
     UserResponse,
 )
+from backend.audit_service import record_audit_event
 
 
 # --------------------------------------------------
@@ -84,6 +85,7 @@ def record_login_attempt(
     success: bool,
     user_id: int | None,
     request: Request,
+    actor: User | None = None,
 ) -> None:
 
     attempt = LoginAttempt(
@@ -96,6 +98,18 @@ def record_login_attempt(
     )
 
     db.add(attempt)
+
+    if actor is not None and actor.company_id is not None:
+        record_audit_event(
+            db=db,
+            actor=actor,
+            action="LOGIN_SUCCESS" if success else "LOGIN_FAILED",
+            target_type="user",
+            target_id=actor.id,
+            outcome="SUCCESS" if success else "FAILURE",
+            details={"method": "password"},
+        )
+
     db.commit()
 
 
@@ -133,6 +147,7 @@ def authenticate_user(
             False,
             user.id,
             request,
+            actor=user,
         )
 
         raise HTTPException(
@@ -147,6 +162,7 @@ def authenticate_user(
             False,
             user.id,
             request,
+            actor=user,
         )
 
         raise HTTPException(
@@ -162,6 +178,7 @@ def authenticate_user(
         True,
         user.id,
         request,
+        actor=user,
     )
 
     return user
@@ -404,11 +421,30 @@ def setup_profile(
     current_user.full_name = data.full_name.strip()
     current_user.age = data.age
     current_user.phone = data.phone
-    current_user.role = data.role.strip()
     current_user.profile_complete = True
 
-    db.commit()
-    db.refresh(current_user)
+    try:
+        record_audit_event(
+            db=db,
+            actor=current_user,
+            action="PROFILE_COMPLETED",
+            target_type="user",
+            target_id=current_user.id,
+            details={
+                "fields": ["full_name", "age", "phone"],
+            },
+        )
+
+        db.commit()
+        db.refresh(current_user)
+
+    except Exception:
+        db.rollback()
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Profile setup could not be completed.",
+        )
 
     return current_user
 
@@ -427,13 +463,33 @@ def update_account_profile(
     db: Session = Depends(get_db),
 ):
 
-    current_user.full_name = data.full_name.strip()
-    current_user.age = data.age
-    current_user.phone = (
-        data.phone.strip() if data.phone else None
-    )
+    updated_values = {
+        "full_name": data.full_name.strip(),
+        "age": data.age,
+        "phone": data.phone.strip() if data.phone else None,
+    }
+
+    changed_fields = [
+        field
+        for field, value in updated_values.items()
+        if getattr(current_user, field) != value
+    ]
+
+    current_user.full_name = updated_values["full_name"]
+    current_user.age = updated_values["age"]
+    current_user.phone = updated_values["phone"]
 
     try:
+        if changed_fields:
+            record_audit_event(
+                db=db,
+                actor=current_user,
+                action="PROFILE_UPDATED",
+                target_type="user",
+                target_id=current_user.id,
+                details={"changed_fields": changed_fields},
+            )
+
         db.commit()
         db.refresh(current_user)
 
@@ -505,6 +561,15 @@ def change_account_password(
 
     try:
         db.add(revoked_token)
+
+        record_audit_event(
+            db=db,
+            actor=current_user,
+            action="PASSWORD_CHANGED",
+            target_type="user",
+            target_id=current_user.id,
+        )
+
         db.commit()
 
     except Exception:
@@ -557,6 +622,15 @@ def logout(
 
     try:
         db.add(revoked_token)
+
+        record_audit_event(
+            db=db,
+            actor=current_user,
+            action="LOGOUT",
+            target_type="user",
+            target_id=current_user.id,
+        )
+
         db.commit()
 
     except Exception:
